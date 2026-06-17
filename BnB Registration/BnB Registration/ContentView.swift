@@ -1,5 +1,4 @@
 import SwiftUI
-import CoreNFC
 
 // MARK: - Brand Colors
 
@@ -39,27 +38,18 @@ struct ContentView: View {
     @State private var name = ""
     @State private var email = ""
     @State private var phone = ""
+    @State private var tokenID = ""
     @State private var disableCamera = false
 
-    @State private var manualTokenID = ""
     @State private var isSubmitting = false
     @State private var alertTitle = ""
     @State private var alertMessage = ""
     @State private var showAlert = false
 
-    private let nfcManager = NFCManager()
-    private static let nfcAvailable = NFCTagReaderSession.readingAvailable
-
-    var nameIsValid: Bool {
-        !name.trimmingCharacters(in: .whitespaces).isEmpty
-    }
-
     var canSubmit: Bool {
-        guard nameIsValid && !isSubmitting else { return false }
-        if !Self.nfcAvailable {
-            return !manualTokenID.trimmingCharacters(in: .whitespaces).isEmpty
-        }
-        return true
+        !name.trimmingCharacters(in: .whitespaces).isEmpty &&
+        !tokenID.trimmingCharacters(in: .whitespaces).isEmpty &&
+        !isSubmitting
     }
 
     var body: some View {
@@ -127,25 +117,13 @@ struct ContentView: View {
                 .keyboardType(.phonePad)
                 .brandField()
 
-            if !Self.nfcAvailable {
-                sectionLabel("TOKEN ID")
-                    .padding(.top, 6)
+            sectionLabel("TOKEN")
+                .padding(.top, 6)
 
-                TextField("Token ID (manual entry)", text: $manualTokenID)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.characters)
-                    .brandField()
-
-                HStack(spacing: 6) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(Color.bnbYellow)
-                        .font(.caption)
-                    Text("NFC unavailable. Enter token ID manually.")
-                        .font(.caption)
-                        .foregroundStyle(Color.bnbYellow.opacity(0.85))
-                }
-                .padding(.horizontal, 4)
-            }
+            TextField("Token ID (required)", text: $tokenID)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.characters)
+                .brandField()
 
             sectionLabel("PREFERENCES")
                 .padding(.top, 6)
@@ -175,9 +153,9 @@ struct ContentView: View {
                 if isSubmitting {
                     ProgressView().tint(.white)
                 } else {
-                    Image(systemName: Self.nfcAvailable ? "wave.3.right" : "square.and.pencil")
+                    Image(systemName: "paperplane.fill")
                 }
-                Text(isSubmitting ? "Submitting…" : Self.nfcAvailable ? "Submit & Scan Token" : "Submit")
+                Text(isSubmitting ? "Submitting…" : "Submit")
                     .fontWeight(.bold)
                     .font(.system(size: 17))
             }
@@ -207,31 +185,11 @@ struct ContentView: View {
 
     private func submit() {
         isSubmitting = true
-        if Self.nfcAvailable {
-            nfcManager.scan { result in
-                DispatchQueue.main.async {
-                    switch result {
-                    case .success(let nfcID):
-                        sendRegistration(nfcID: nfcID)
-                    case .failure(let error):
-                        isSubmitting = false
-                        alertTitle = "Scan Failed"
-                        alertMessage = error.localizedDescription
-                        showAlert = true
-                    }
-                }
-            }
-        } else {
-            sendRegistration(nfcID: manualTokenID.trimmingCharacters(in: .whitespaces))
-        }
-    }
-
-    private func sendRegistration(nfcID: String) {
         Task {
             defer { isSubmitting = false }
             do {
                 try await RegistrationService.submit(
-                    nfcID: nfcID,
+                    nfcID: tokenID.trimmingCharacters(in: .whitespaces),
                     name: name.trimmingCharacters(in: .whitespaces),
                     email: email.trimmingCharacters(in: .whitespaces),
                     phone: phone.trimmingCharacters(in: .whitespaces),
@@ -242,7 +200,7 @@ struct ContentView: View {
                 name = ""
                 email = ""
                 phone = ""
-                manualTokenID = ""
+                tokenID = ""
                 disableCamera = false
             } catch {
                 alertTitle = "Submission Failed"
